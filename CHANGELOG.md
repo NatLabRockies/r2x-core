@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/NatLabRockies/r2x-core/compare/v1.0.0...v1.1.0) (2026-12-29)
+
+
+### Features
+
+* **reader:** let DataFile reject undeclared input columns ([#193](https://github.com/NatLabRockies/r2x-core/issues/193)) ([13d4c03](https://github.com/NatLabRockies/r2x-core/commit/13d4c030a92caf10f903d651d76d5364712ee191))
+
 ## [1.0.0](https://github.com/NatLabRockies/r2x-core/compare/v0.9.0...v1.0.0) (2026-11-26)
 
 

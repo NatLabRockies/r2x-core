@@ -77,8 +77,10 @@ Present columns are strictly cast before
 renaming. Floating-point columns declared as `int64` are rejected rather than
 truncated. A missing required name in a present file is an error. A missing
 `required: false` column becomes a typed null field while preserving rows.
-Other present columns remain available with their reader-provided types.
-Renamed names must be unique. For an absent optional input, declarations
+By default, other present columns retain the types assigned by the reader.
+Set `extra_columns="raise"` to reject undeclared names before `DataReader`
+fills missing optional columns, renames fields, or runs `proc_spec`.
+Output names must be unique. For an absent optional input, declarations
 provide its complete known schema and the source is marked absent. No rows are
 fabricated and no schema is inferred from a missing file.
 

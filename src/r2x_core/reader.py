@@ -738,10 +738,23 @@ class DataReader:
             raise TypeError(msg)
         if data_file.columns is None:
             return source
+        column_schema = {column.name: column.dtype for column in data_file.columns}
+        if data_file.extra_columns == "raise":
+            import polars as pl
+
+            try:
+                fields = source.fields()
+            except (pl.exceptions.PolarsError, ValueError) as error:
+                msg = f"Native columns for DataFile {data_file.name!r} failed: {error}"
+                raise ReaderError(msg) from error
+            extras = sorted(set(fields) - column_schema.keys())
+            if extras:
+                msg = f"DataFile {data_file.name!r} has extra columns: {extras}"
+                raise ReaderError(msg)
         steps: list[MappingStep] = [
             CastColumnsStep(
                 op="cast_columns",
-                column_schema={column.name: column.dtype for column in data_file.columns},
+                column_schema=column_schema,
                 optional_columns=[column.name for column in data_file.columns if not column.required],
                 float_to_int="reject",
             )

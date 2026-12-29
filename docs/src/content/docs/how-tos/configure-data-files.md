@@ -56,6 +56,39 @@ is false, while malformed present files still fail.
 The predicate source must be declared before the physical input and must be
 tabular. It is required when any row matches.
 
+## Reject undeclared input columns
+
+By default, `DataReader` keeps undeclared columns. To reject them, set
+`extra_columns="raise"` on `DataFile` (`"extra_columns": "raise"` in JSON).
+This setting requires a physical input with declared `columns`.
+
+```python doctest
+>>> from pathlib import Path
+>>> from tempfile import TemporaryDirectory
+>>> from r2x_core import DataFile, DataReader, InputColumn
+>>> with TemporaryDirectory() as folder:
+...     path = Path(folder) / "generation.csv"
+...     _ = path.write_text("value,i\n1.5,wind\n", encoding="utf-8")
+...     data_file = DataFile(
+...         name="generation", fpath=path, extra_columns="raise",
+...         columns=[
+...             InputColumn(name="i", dtype="string", rename="technology"),
+...             InputColumn(name="c", dtype="string", required=False),
+...             InputColumn(name="value", dtype="float64"),
+...         ],
+...     )
+...     source = DataReader().read_data_files([data_file], folder_path=Path(folder))["generation"]
+...     rows = list(source.iter_rows())
+>>> rows
+# [{'value': 1.5, 'technology': 'wind', 'c': None}]
+```
+
+The optional `c` column may be absent, but a misspelling such as `clss` raises
+`ReaderError` naming `generation` and `clss`, even for a header-only CSV.
+`DataReader` matches the names returned by the reader against `InputColumn.name`
+exactly, in any order, before it fills missing optional columns, renames fields,
+or runs `proc_spec`. Missing required columns still raise an error.
+
 ## Select a reader
 
 Common extensions are inferred when unambiguous. Configure `reader.format` to

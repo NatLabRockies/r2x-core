@@ -27,6 +27,109 @@ from r2x_core.types import JSONValue
 pytestmark = pytest.mark.ingestion
 
 
+@pytest.fixture
+def extra_columns_spec() -> DataFile:
+    """Provide a physical input with required, optional, and renamed columns."""
+    return DataFile.model_validate(
+        {
+            "name": "costs",
+            "relative_fpath": "costs.csv",
+            "extra_columns": "raise",
+            "columns": [
+                {"name": "i", "dtype": "string", "rename": "technology"},
+                {"name": "c", "dtype": "string", "required": False},
+                {"name": "value", "dtype": "float64"},
+            ],
+        }
+    )
+
+
+@pytest.mark.parametrize("rows", ["", "geo,1,100\ngeo,2,0\n"])
+@pytest.mark.parametrize("drop", [False, True])
+def test_extra_columns_raise_at_read_time(
+    tmp_path: Path, extra_columns_spec: DataFile, rows: str, drop: bool
+) -> None:
+    """Strict schemas reject unexpected headers even for empty or processed inputs."""
+    (tmp_path / "costs.csv").write_text(f"i,clss,value\n{rows}", encoding="utf-8")
+    record = extra_columns_spec.model_dump(mode="json")
+    if drop:
+        record["proc_spec"] = {"kind": "tabular", "steps": [{"op": "drop_columns", "drop_columns": ["clss"]}]}
+    spec = DataFile.model_validate(record)
+
+    with pytest.raises(ReaderError, match=r"costs.*clss"):
+        DataReader().read_data_files([spec], folder_path=tmp_path)
+
+
+def test_extra_columns_wrap_empty_csv_error(tmp_path: Path, extra_columns_spec: DataFile) -> None:
+    """A zero-byte CSV reports its schema failure as a chained reader error."""
+    (tmp_path / "costs.csv").write_bytes(b"")
+    with pytest.raises(ReaderError, match="costs") as exc_info:
+        DataReader().read_data_files([extra_columns_spec], folder_path=tmp_path)
+    assert isinstance(exc_info.value.__cause__, pl.exceptions.NoDataError)
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("i,value\ngeo,100\n", {"technology": "geo", "value": 100.0, "c": None}),
+        ("value,c,i\n100,1,geo\n", {"technology": "geo", "value": 100.0, "c": "1"}),
+    ],
+)
+def test_extra_columns_accept_declared_fields(
+    tmp_path: Path, extra_columns_spec: DataFile, content: str, expected: dict[str, object]
+) -> None:
+    """Order is flexible and native normalization remains intact."""
+    (tmp_path / "costs.csv").write_text(content, encoding="utf-8")
+    source = DataReader().read_data_files([extra_columns_spec], folder_path=tmp_path)["costs"]
+    assert list(source.iter_rows()) == [expected]
+
+
+def test_extra_columns_preserve_default_and_check_each_cached_use(
+    tmp_path: Path, extra_columns_spec: DataFile
+) -> None:
+    """The default retains extras and a later strict use of the same decode rejects them."""
+    (tmp_path / "costs.csv").write_text("i,z,clss,value\ngeo,x,1,100\n", encoding="utf-8")
+    record = extra_columns_spec.model_dump(mode="json")
+    record.update(name="default")
+    record.pop("extra_columns")
+    default = DataFile.model_validate(record)
+    result = DataReader().read_data_files([default], folder_path=tmp_path)["default"]
+    assert list(result.iter_rows()) == [{"technology": "geo", "z": "x", "clss": 1, "value": 100.0, "c": None}]
+    with pytest.raises(ReaderError, match=r"costs.*\['clss', 'z'\]"):
+        DataReader().read_data_files([default, extra_columns_spec], folder_path=tmp_path)
+
+
+@pytest.mark.parametrize("value", ["ignore", True])
+def test_extra_columns_reject_invalid_policy(value: object) -> None:
+    """Only the explicit raise policy is supported."""
+    with pytest.raises(ValidationError):
+        DataFile.model_validate(
+            {
+                "name": "costs",
+                "relative_fpath": "costs.csv",
+                "columns": [{"name": "value", "dtype": "float64"}],
+                "extra_columns": value,
+            }
+        )
+
+
+def test_extra_columns_require_physical_declared_columns(extra_columns_spec: DataFile) -> None:
+    """Strictness requires a declaration and cannot apply to derived sources."""
+    with pytest.raises(ValidationError, match="extra_columns requires declared input columns"):
+        DataFile.model_validate({"name": "costs", "relative_fpath": "costs.csv", "extra_columns": "raise"})
+    record = extra_columns_spec.model_dump(mode="json")
+    record.update(relative_fpath=None, source="raw")
+    with pytest.raises(ValidationError, match="declarations apply only to physical inputs"):
+        DataFile.model_validate(record)
+
+
+def test_extra_columns_preserve_missing_required_error(tmp_path: Path, extra_columns_spec: DataFile) -> None:
+    """Strict extra-field checking does not replace missing-required checks."""
+    (tmp_path / "costs.csv").write_text("i\ngeo\n", encoding="utf-8")
+    with pytest.raises(ReaderError, match="value"):
+        DataReader().read_data_files([extra_columns_spec], folder_path=tmp_path)
+
+
 @pytest.mark.parametrize(
     ("record", "message"),
     [

@@ -1116,10 +1116,11 @@ error. A missing column declared with `required: false` is materialized as a
 typed null column and preserves the input row count. A present optional column
 is cast and renamed by the same strict rules as every other declared column.
 Malformed present values remain errors. A missing optional file remains distinct
-from a missing column in a present file. Other present columns remain available
-with their reader-provided types. Names are exact, including punctuation. A
-blank native header must be renamed to a nonempty output name. Renames must not
-collide with another output column. CSV declarations also guide reader schema
+from a missing column in a present file. By default, other present columns
+remain available with their reader-provided types. `extra_columns="raise"`
+rejects undeclared input names before renaming or processing. Names are exact,
+including punctuation. A blank native header must have a nonempty output name.
+Renames must not collide with another output column. CSV declarations also guide reader schema
 inference so a late fractional value is not incorrectly inferred as an integer. Native
 floating-point columns declared as int64 are rejected rather than silently
 truncated, including values read from HDF5.

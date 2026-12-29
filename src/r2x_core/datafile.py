@@ -180,6 +180,7 @@ class DataFile(StrictModel):
     source_selection: SourceSelection | None = None
     inline_table: InlineTable | None = None
     columns: list[InputColumn] | None = Field(default=None, min_length=1)
+    extra_columns: Literal["raise"] | None = None
     required_when: SourcePredicate | None = None
     info: FileInfo = Field(default_factory=FileInfo)
     reader: ReaderConfig = Field(default_factory=ReaderConfig)
@@ -219,6 +220,9 @@ class DataFile(StrictModel):
             raise ValueError(msg)
         if self.inline_table is not None and self.proc_spec is not None and self.proc_spec.kind != "tabular":
             msg = "Inline tables require tabular processing"
+            raise ValueError(msg)
+        if self.extra_columns == "raise" and self.columns is None:
+            msg = "extra_columns requires declared input columns"
             raise ValueError(msg)
         if self.columns is not None:
             if not paths:
